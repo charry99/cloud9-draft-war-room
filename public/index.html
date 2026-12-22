@@ -1,0 +1,94 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Draft War Room — Cloud9 x JetBrains</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif;background:#05070d;color:#eef2ff}
+header{padding:22px 28px;background:radial-gradient(900px 300px at 20% 0,#123a7a,transparent),linear-gradient(90deg,#071426,#0b1020);border-bottom:1px solid #223}
+h1{margin:0;font-size:clamp(28px,5vw,52px);letter-spacing:-.04em}h1 span{color:#37c8ff}.sub{color:#aab6d3;max-width:900px}
+.badge{display:inline-block;padding:5px 10px;border:1px solid #2b6cb0;border-radius:99px;color:#9fdcff;font-size:12px;margin:4px}
+main{display:grid;grid-template-columns:1.25fr .9fr;gap:16px;padding:16px;max-width:1500px;margin:auto}
+.card{background:linear-gradient(180deg,#0d1426,#090f1d);border:1px solid #1e2a47;border-radius:18px;padding:16px;box-shadow:0 20px 50px #0008}
+.teams{display:grid;grid-template-columns:1fr 1fr;gap:12px}.slot{border:1px dashed #33456e;border-radius:12px;padding:10px;margin:7px 0;min-height:58px;background:#0a1120}
+.slot b{color:#fff}.slot small{color:#93a4c7;display:block}.blue{border-top:4px solid #2ea8ff}.red{border-top:4px solid #ff4d6d}
+button,select,input{background:#121c33;color:#eef2ff;border:1px solid #2a3a5f;border-radius:10px;padding:9px 11px}button{cursor:pointer}button:hover{border-color:#37c8ff}
+.primary{background:#0877c9}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:9px;max-height:430px;overflow:auto}
+.champ{text-align:left}.champ[disabled]{opacity:.35}.role{color:#37c8ff;font-size:11px;text-transform:uppercase}
+.meter{height:22px;background:#3a1220;border-radius:99px;overflow:hidden}.meter i{display:block;height:100%;background:linear-gradient(90deg,#168bff,#37e0ff);transition:.4s}
+.big{font-size:44px;font-weight:900}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.muted{color:#9aa9c9;font-size:13px}
+li{margin:7px 0}.pos{color:#4ade80}.neg{color:#fb7185}label{font-size:13px;color:#b9c6e4}
+@media(max-width:900px){main{grid-template-columns:1fr}.teams{grid-template-columns:1fr}header{padding:18px}}
+</style></head><body>
+<header><div class="badge">CATEGORY 2 · MACRO SCOUTING & DRAFT</div><div class="badge">SYNTHETIC DEMO DATA</div>
+<h1>DRAFT <span>WAR ROOM</span></h1><p class="sub">Counterfactual pick/ban simulator with opponent tendency scouting and explainable win-probability deltas. Original fictional champions only. No Riot assets. Demo ratings are synthetic and labelled, never presented as real match statistics.</p></header>
+<main>
+<section class="card"><h2>Live draft board</h2>
+<div class="row"><label>Turn <select id="turn"><option value="bluePick">Blue pick</option><option value="redPick">Red pick</option><option value="blueBan">Blue ban</option><option value="redBan">Red ban</option></select></label>
+<button id="undo">Undo</button><button id="reset">Reset</button><button id="demo" class="primary">Load demo draft</button><button id="export">Export evidence JSON</button></div>
+<div class="teams"><div class="slot blue"><h3>BLUE TEAM</h3><div id="blue"></div><p class="muted">Bans: <span id="blueBans">—</span></p></div>
+<div class="slot red"><h3>RED TEAM</h3><div id="red"></div><p class="muted">Bans: <span id="redBans">—</span></p></div></div>
+<h3>Champion pool</h3><div class="row"><input id="search" placeholder="Search original champion"><select id="role"><option value="">All roles</option><option>Top</option><option>Jungle</option><option>Mid</option><option>ADC</option><option>Support</option></select></div><br>
+<div id="pool" class="grid"></div></section>
+
+<section>
+<div class="card"><h2>Explainable win probability</h2><div class="big"><span id="prob">50.0</span>% <small class="muted">Blue</small></div>
+<div class="meter"><i id="meter" style="width:50%"></i></div><ul id="explain"></ul>
+<p class="muted">Model: transparent logistic score from synthetic power, role coverage, synergy, counters, scaling and scout tendency fit. Every delta lists its evidence.</p></div>
+
+<div class="card"><h2>Opponent tendency scout</h2>
+<label>Preset <select id="preset"><option value="balanced">Balanced</option><option value="early">Early aggression</option><option value="late">Late scaling</option><option value="teamfight">Teamfight</option><option value="split">Split push</option></select></label>
+<p id="scoutText" class="muted"></p>
+<label>Early pressure <input id="early" type="range" min="0" max="100" value="50"></label><br>
+<label>Scaling preference <input id="scale" type="range" min="0" max="100" value="50"></label><br>
+<label>Teamfight preference <input id="fight" type="range" min="0" max="100" value="50"></label></div>
+
+<div class="card"><h2>Counterfactual simulator</h2>
+<p class="muted">Ask: what if Blue swaps one pick for another available champion?</p>
+<div class="row"><select id="swapOut"></select><select id="swapIn"></select><button id="simulate" class="primary">Simulate swap</button></div>
+<p id="simResult">Load demo draft, then simulate.</p></div>
+
+<div class="card"><h2>Evidence trail</h2><ol id="trail"></ol></div>
+</section></main>
+<script>
+const roles=["Top","Jungle","Mid","ADC","Support"], tags=["engage","poke","scale","split","peel","burst","tank","roam"];
+const names=["Astra Vale","Bram Ironroot","Cinder Fox","Dorian Tide","Ember Warden","Fable Quinn","Garnet Wolf","Halo Rin","Ivo Storm","Juniper Hex","Kael Rune","Luma Sol","Mira Frost","Nix Calder","Opal Vane","Pyre Lark","Quill Ash","Rhea Stone","Sable Kite","Talon Mire","Uma Glint","Vex Harbor","Wren Cipher","Xan Ember","Yara Bloom","Zephyr Null","Aster Coil","Briar Song","Cobalt Rue","Dune Oracle"];
+const champs=names.map((name,i)=>({id:i,name,role:roles[i%5],power:72+((i*17)%20),early:45+((i*13)%55),scale:40+((i*19)%60),fight:42+((i*23)%58),tag:tags[i%tags.length],counter:(i+7)%30,synergy:(i+11)%30}));
+let state={blue:[],red:[],blueBans:[],redBans:[],trail:[]};
+const $=id=>document.getElementById(id), used=()=>new Set([...state.blue,...state.red,...state.blueBans,...state.redBans]);
+function score(team,opp,scout){let s=0,why=[];const cs=team.map(i=>champs[i]);
+ cs.forEach(c=>{let v=(c.power-81)/35;s+=v;why.push([v,`${c.name} synthetic power ${c.power}`])});
+ const covered=new Set(cs.map(c=>c.role)).size;let rv=(covered-3)*.22;s+=rv;why.push([rv,`Role coverage ${covered}/5`]);
+ cs.forEach(c=>{if(team.includes(c.synergy)){s+=.16;why.push([.16,`${c.name} synergy link`])} if(opp.includes(c.counter)){s+=.2;why.push([.2,`${c.name} counters an opponent pick`])}});
+ if(cs.length){let fit=cs.reduce((a,c)=>a+(c.early*scout.early+c.scale*scout.scale+c.fight*scout.fight)/300,0)/cs.length;let v=(fit-50)/90;s+=v;why.push([v,`Scout tendency fit ${fit.toFixed(1)}`])}
+ return{s,why}}
+function scout(){return{early:+$("early").value,scale:+$("scale").value,fight:+$("fight").value}}
+function prob(blue=state.blue,red=state.red){let a=score(blue,red,scout()),b=score(red,blue,scout());let p=100/(1+Math.exp(-(a.s-b.s)));return{p,a,b}}
+function render(){
+ const slot=(arr,el)=>{$(el).innerHTML=arr.length?arr.map(i=>`<div class="slot"><b>${champs[i].name}</b><small>${champs[i].role} · ${champs[i].tag} · synthetic power ${champs[i].power}</small></div>`).join(""):'<p class="muted">No picks yet</p>'};
+ slot(state.blue,"blue");slot(state.red,"red");
+ $("blueBans").textContent=state.blueBans.map(i=>champs[i].name).join(", ")||"—";
+ $("redBans").textContent=state.redBans.map(i=>champs[i].name).join(", ")||"—";
+ const q=$("search").value.toLowerCase(),r=$("role").value,u=used();
+ $("pool").innerHTML=champs.filter(c=>c.name.toLowerCase().includes(q)&&(!r||c.role===r)).map(c=>`<button class="champ" data-id="${c.id}" ${u.has(c.id)?"disabled":""}><span class="role">${c.role} · ${c.tag}</span><br><b>${c.name}</b><br><small>Power ${c.power} · Early ${c.early} · Scale ${c.scale}</small></button>`).join("");
+ document.querySelectorAll(".champ").forEach(b=>b.onclick=()=>act(+b.dataset.id));
+ let {p,a,b}=prob();$("prob").textContent=p.toFixed(1);$("meter").style.width=p+"%";
+ let lines=[...a.why.map(x=>[x[0],"Blue: "+x[1]]),...b.why.map(x=>[-x[0],"Red: "+x[1]])].sort((x,y)=>Math.abs(y[0])-Math.abs(x[0])).slice(0,8);
+ $("explain").innerHTML=lines.map(x=>`<li class="${x[0]>=0?"pos":"neg"}">${x[0]>=0?"+":""}${x[0].toFixed(2)} — ${x[1]}</li>`).join("")||"<li>No evidence yet. Add picks.</li>";
+ $("trail").innerHTML=state.trail.map(x=>`<li>${x}</li>`).join("")||"<li>Draft actions will appear here.</li>";
+ $("swapOut").innerHTML=state.blue.map(i=>`<option value="${i}">${champs[i].name}</option>`).join("");
+ $("swapIn").innerHTML=champs.filter(c=>!u.has(c.id)).map(c=>`<option value="${c.id}">${c.name} (${c.role})</option>`).join("");
+ $("scoutText").textContent=`Opponent profile: early ${$("early").value}, scaling ${$("scale").value}, teamfight ${$("fight").value}. Synthetic scouting inputs, editable by coach.`;
+}
+function act(id){let t=$("turn").value,key={bluePick:"blue",redPick:"red",blueBan:"blueBans",redBan:"redBans"}[t];let max=t.includes("Pick")?5:5;
+ if(state[key].length>=max){alert("That side is full (5).");return}
+ state[key].push(id);state.trail.push(`${t}: ${champs[id].name} · Blue win ${prob().p.toFixed(1)}% after action`);render()}
+$("search").oninput=render;$("role").onchange=render;["early","scale","fight"].forEach(id=>$(id).oninput=render);
+$("preset").onchange=e=>{let p={balanced:[50,50,50],early:[90,25,55],late:[25,95,60],teamfight:[45,55,95],split:[65,70,25]}[e.target.value];[$("early").value,$("scale").value,$("fight").value]=p;state.trail.push(`Scout preset: ${e.target.value}`);render()};
+$("undo").onclick=()=>{for(let k of["blueBans","redBans","red","blue"])if(state[k].length){let id=state[k].pop();state.trail.push(`Undo ${champs[id].name}`);break}render()};
+$("reset").onclick=()=>{state={blue:[],red:[],blueBans:[],redBans:[],trail:["Reset draft"]};render()};
+$("demo").onclick=()=>{state={blue:[0,6,12,18,24],red:[1,7,13,19,25],blueBans:[2,8],redBans:[3,9],trail:["Loaded labelled synthetic demo draft"]};render()};
+$("simulate").onclick=()=>{if(!state.blue.length||!$("swapIn").value){$("simResult").textContent="Load demo draft first.";return}
+ let out=+$("swapOut").value,inn=+$("swapIn").value,before=prob().p,alt=state.blue.map(x=>x===out?inn:x),after=prob(alt,state.red).p;
+ $("simResult").innerHTML=`Swap <b>${champs[out].name}</b> → <b>${champs[inn].name}</b>: ${before.toFixed(1)}% → <b>${after.toFixed(1)}%</b> (<span class="${after>=before?"pos":"neg"}">${after>=before?"+":""}${(after-before).toFixed(1)} pts</span>). Evidence: role ${champs[inn].role}, tag ${champs[inn].tag}, synthetic power ${champs[inn].power}, scout fit recalculated.`;
+ state.trail.push(`Counterfactual: ${champs[out].name} to ${champs[inn].name}, ${(after-before).toFixed(1)} pts`);render();$("simResult").scrollIntoView({block:"nearest"})};
+$("export").onclick=()=>{let blob=new Blob([JSON.stringify({synthetic:true,state,blueWinProbability:prob().p,scout:scout()},null,2)],{type:"application/json"});let a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="draft-war-room-evidence.json";a.click()};
+render();
+</script></body></html>

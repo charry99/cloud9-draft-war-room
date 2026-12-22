@@ -1,0 +1,2 @@
+# Methodology
+Transparent logistic model, not black box. Score = synthetic champion power + role coverage + synergy links + counter links + opponent tendency fit (early/scaling/teamfight). Blue probability = sigmoid(blueScore-redScore). Each term emits evidence line sorted by magnitude. Counterfactual replaces one Blue pick, recomputes identical model, reports point delta. Limitations: synthetic ratings, no live GRID/Riot data integrated, coach must replace demo inputs with licensed/allowed data. Original names/art only.
